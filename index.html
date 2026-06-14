@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BUZZ PORTAL（SNSツール） | 総合エンタメ診断＆便利ポータル</title>
+    <meta name="google-site-verification" content="hNpxvSrqHdtmf5w06UKTARplNXsmTnp9t163LBqPspo" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            purple: '#8B5CF6',
+                            pink: '#EC4899',
+                            cyan: '#06B6D4',
+                            dark: '#0F172A',
+                            light: '#F8FAFC'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', 'Noto Sans JP', sans-serif;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* ============================================
+           FIX 1: タブアニメーション (display:none非互換を修正)
+           visibility + opacity + pointer-events で実現
+        ============================================ */
+        .tab-content {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(12px);
+            transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0.35s;
+        }
+        .tab-content.active {
+            position: relative;
+            visibility: visible;
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(0);
+            transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s linear 0s;
+        }
+        .tab-wrapper {
+            position: relative;
+            min-height: 200px;
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #8B5CF6; border-radius: 10px; }
+
+        /* ============================================
+           FIX 4: モバイルタブ (アイコン+短縮テキスト2行)
+        ============================================ */
+        .tab-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 6px 10px;
+            min-width: 58px;
+            font-size: 9px;
+            font-weight: 800;
+            border-bottom: 2px solid transparent;
+            color: rgb(100,116,139);
+            transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+            white-space: nowrap;
+            border-radius: 8px 8px 0 0;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            cursor: pointer;
+        }
+        .tab-btn i {
+            font-size: 16px;
+            line-height: 1;
+        }
+        .tab-btn span {
+            line-height: 1.1;
+        }
+        .tab-btn.active {
+            color: #8B5CF6;
+            border-bottom-color: #8B5CF6;
+            background-color: rgba(139,92,246,0.06);
+        }
+        .dark .tab-btn { color: rgb(148,163,184); }
+        .dark .tab-btn.active { color: #8B5CF6; background-color: rgba(139,92,246,0.1); }
+
+        nav::-webkit-scrollbar { display: none; }
+        nav { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* ============================================
+           FIX 5: ローディングスピナー & タイピング演出
+        ============================================ */
+        .loading-overlay {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(255,255,255,0.85);
+            border-radius: 1.5rem;
+            z-index: 10;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+        }
+        .dark .loading-overlay {
+            background: rgba(15,23,42,0.85);
+        }
+        .loading-overlay.visible {
+            display: flex;
+        }
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 3px solid rgba(139,92,246,0.2);
+            border-top-color: #8B5CF6;
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .typing-dots span {
+            display: inline-block;
+            width: 7px; height: 7px;
+            border-radius: 50%;
+            background: #8B5CF6;
+            margin: 0 2px;
+            animation: bounce 1.2s infinite;
+        }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes bounce {
+            0%,80%,100% { transform: translateY(0); opacity: 0.5; }
+            40% { transform: translateY(-8px); opacity: 1; }
+        }
+
+        /* ============================================
+           FIX 3: リッチ結果カード
+        ============================================ */
+        .result-card {
+            border-radius: 1.25rem;
+            overflow: hidden;
+            animation: fadeUp 0.5s ease forwards;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .score-gauge-wrap {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 8px;
+        }
+        .score-gauge-wrap svg {
+            transform: rotate(-90deg);
+        }
+        .score-gauge-track {
+            fill: none;
+            stroke: rgba(139,92,246,0.15);
+            stroke-width: 10;
+        }
+        .score-gauge-fill {
+            fill: none;
+            stroke-width: 10;
+            stroke-linecap: round;
+            stroke-dasharray: 314;
+            stroke-dashoffset: 314;
+            transition: stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1);
+        }
+        .score-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        /* タイピングテキストエフェクト */
+        .typing-text::after {
+            content: '▋';
+            animation: blink 0.7s step-end infinite;
+        }
+        @keyframes blink {
+            50% { opacity: 0; }
+        }
+
+        /* グラデーションバッジ */
+        .gradient-badge {
+            background: linear-gradient(135deg, #8B5CF6, #EC4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* スワイプ対応 */
+        .tab-wrapper { touch-action: pan-y; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand-pink selection:text-white">
+
+    <header class="sticky top-0 z-50 backdrop-blur-md bg-white/80 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 transition-colors">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-purple to-brand-pink flex items-center justify-center text-white font-black text-xl shadow-lg shadow-brand-purple/30 animate-pulse">B</div>
+                <span class="text-xl font-black tracking-wider bg-gradient-to-r from-brand-purple via-brand-pink to-brand-cyan bg-clip-text text-transparent">BUZZ PORTAL</span>
+            </div>
+            <button id="themeToggle" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-amber-500 dark:text-indigo-400 hover:scale-105 transition-all" title="テーマ切り替え">
+                <i class="fa-solid fa-moon dark:hidden text-lg"></i>
+                <i class="fa-solid fa-sun hidden dark:block text-lg"></i>
+            </button>
+        </div>
+
+        <!-- FIX 4: アイコン+短縮テキスト 2行タブ (スワイプスクロール対応) -->
+        <nav id="tabNav" class="max-w-6xl mx-auto px-1 flex border-t border-slate-100 dark:border-slate-900 overflow-x-auto">
+            <button onclick="switchTab('niwase', this)" class="tab-btn active" data-tab="niwase">
+                <i class="fa-solid fa-heart"></i><span>匂わせ</span>
+            </button>
+            <button onclick="switchTab('kurorekishi', this)" class="tab-btn" data-tab="kurorekishi">
+                <i class="fa-solid fa-skull"></i><span>黒歴史</span>
+            </button>
+            <button onclick="switchTab('sns-shindan', this)" class="tab-btn" data-tab="sns-shindan">
+                <i class="fa-solid fa-user-astronaut"></i><span>SNS性格</span>
+            </button>
+            <button onclick="switchTab('otaku', this)" class="tab-btn" data-tab="otaku">
+                <i class="fa-solid fa-fire"></i><span>オタ活</span>
+            </button>
+            <button onclick="switchTab('story', this)" class="tab-btn" data-tab="story">
+                <i class="fa-solid fa-book-open"></i><span>ストーリー</span>
+            </button>
+            <button onclick="switchTab('reply', this)" class="tab-btn" data-tab="reply">
+                <i class="fa-solid fa-temperature-half"></i><span>リプ温度</span>
+            </button>
+            <button onclick="switchTab('impressions', this)" class="tab-btn" data-tab="impressions">
+                <i class="fa-solid fa-chart-line"></i><span>インプ予測</span>
+            </button>
+            <button onclick="switchTab('counter', this)" class="tab-btn" data-tab="counter">
+                <i class="fa-solid fa-pen-to-square"></i><span>文字数</span>
+            </button>
+        </nav>
+    </header>
+
+    <main class="flex-grow max-w-2xl w-full mx-auto px-4 py-6">
+        <div class="tab-wrapper">
+
+            <!-- =================== 1. 恋愛匂わせ度 =================== -->
+            <div id="niwase" class="tab-content active bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="niwaseLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI分析中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-pink-100 dark:bg-pink-950 text-pink-500 rounded-full tracking-wide">DIAGNOSIS</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">恋愛匂わせ度診断</h2>
+                    <p class="text-xs text-slate-500 mt-1">投稿予定の文章や気になる人の文章から「匂わせ」を自動検知！</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">診断する文章を入力</label>
+                        <textarea id="niwaseText" rows="4" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-brand-purple outline-none resize-none text-sm transition-all" placeholder="例：最高の休日。2人ぶんのコーヒーってなんでこんなに美味しいんだろ☕️ 横にいる誰かさんはまだ寝てるけど…笑"></textarea>
+                    </div>
+                    <button onclick="analyzeNiwase()" class="w-full py-4 bg-gradient-to-r from-brand-purple to-brand-pink text-white font-black rounded-2xl shadow-lg shadow-brand-purple/20 active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 匂わせをAIチェックする
+                    </button>
+                </div>
+                <div id="niwaseResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 2. 黒歴史チェッカー =================== -->
+            <div id="kurorekishi" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="kurorekishiLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI分析中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-amber-100 dark:bg-amber-950 text-amber-600 rounded-full tracking-wide">CHECKLIST</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">黒歴史チェッカー</h2>
+                    <p class="text-xs text-slate-500 mt-1">過去、または現在の自分に当てはまるイタい言動をチェック…</p>
+                </div>
+                <div class="space-y-3" id="kurorekishiList"></div>
+                <button onclick="analyzeKurorekishi()" class="w-full mt-6 py-4 bg-slate-900 dark:bg-white dark:text-slate-900 text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-biohazard"></i> イタタタ度をAI測定する
+                </button>
+                <div id="kurorekishiResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 3. SNS性格分析 =================== -->
+            <div id="sns-shindan" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="snsLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI分析中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-cyan-100 dark:bg-cyan-950 text-cyan-500 rounded-full tracking-wide">PERSONALITY</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">SNS性格分析</h2>
+                    <p class="text-xs text-slate-500 mt-1">普段のSNSでの振る舞いからあなたのネット人格を暴きます。</p>
+                </div>
+                <div class="space-y-5" id="snsQuestions"></div>
+                <button onclick="analyzeSNS()" class="w-full mt-6 py-4 bg-gradient-to-r from-brand-cyan to-brand-purple text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-chart-pie"></i> AIでキャラクターを分類する
+                </button>
+                <div id="snsResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 4. オタ活分析 =================== -->
+            <div id="otaku" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="otakuLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI分析中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-500 rounded-full tracking-wide">FANDOM ANALYSIS</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">オタク向けオタ活分析</h2>
+                    <p class="text-xs text-slate-500 mt-1">推しへの愛の重さ、お金の使い方、行動パターンからタイプを測定。</p>
+                </div>
+                <div class="space-y-5" id="otakuQuestions"></div>
+                <button onclick="analyzeOtaku()" class="w-full mt-6 py-4 bg-indigo-600 text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-gem"></i> オタク熱量をAI測定する
+                </button>
+                <div id="otakuResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 5. ストーリー性診断 =================== -->
+            <div id="story" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="storyLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI採点中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-emerald-100 dark:bg-emerald-950 text-emerald-500 rounded-full tracking-wide">SCORING</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">ストーリー性診断</h2>
+                    <p class="text-xs text-slate-500 mt-1">あなたの日常やエピソードを文章で入力すると、物語としての「エモさ」「面白さ」を採点します。</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">エピソードを入力</label>
+                        <textarea id="storyText" rows="4" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-emerald-500 outline-none resize-none text-sm transition-all" placeholder="例：終電を逃して、友達とあみだくじで決めた方向へひたすら歩いた。途中で見つけた自販機のコーンポタージュがやけに美味しかったなぁ。"></textarea>
+                    </div>
+                    <button onclick="analyzeStory()" class="w-full py-4 bg-emerald-500 text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-feather-pointed"></i> AIで物語性を採点する
+                    </button>
+                </div>
+                <div id="storyResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 6. リプライ温度計 =================== -->
+            <div id="reply" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="replyLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI分析中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-rose-100 dark:bg-rose-950 text-rose-500 rounded-full tracking-wide">THERMOMETER</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">リプライ温度計</h2>
+                    <p class="text-xs text-slate-500 mt-1">SNSで送信する前のリプライ文章の「トゲ」や「優しさ」をセンシング！</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">リプライ予定の文章</label>
+                        <textarea id="replyText" rows="4" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-rose-500 outline-none resize-none text-sm transition-all" placeholder="例：それってあなたの主観ですよね？もっとデータ出した方が説得力あると思いますけど。大体いつも極端なんですよ。"></textarea>
+                    </div>
+                    <button onclick="analyzeReply()" class="w-full py-4 bg-rose-500 text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-temperature-high"></i> AIで文章の温度を計測する
+                    </button>
+                </div>
+                <div id="replyResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 7. インプレッション予測 =================== -->
+            <div id="impressions" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="loading-overlay" id="impressionsLoading">
+                    <div class="spinner"></div>
+                    <p class="text-sm font-bold text-brand-purple">AI予測中...</p>
+                    <div class="typing-dots"><span></span><span></span><span></span></div>
+                </div>
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-violet-100 dark:bg-violet-950 text-violet-500 rounded-full tracking-wide">PREDICTION</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">インプレッション予測</h2>
+                    <p class="text-xs text-slate-500 mt-1">バズワードや構文の検出ロジックにより、投稿の拡散力をシミュレート！</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">ポスト（ツイート）の文章</label>
+                        <textarea id="impText" rows="4" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-violet-500 outline-none resize-none text-sm transition-all" placeholder="例：【超重要】全人類が今すぐやるべきライフハックを発見してしまった…これガチで人生変わります。"></textarea>
+                    </div>
+                    <button onclick="analyzeImp()" class="w-full py-4 bg-violet-600 text-white font-black rounded-2xl active:scale-[0.98] transition-transform flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-chart-line"></i> AIアルゴリズム予測を実行
+                    </button>
+                </div>
+                <div id="impResult" class="hidden mt-6 border-t border-dashed border-slate-200 dark:border-slate-800 pt-6"></div>
+            </div>
+
+            <!-- =================== 8. 文字数カウント =================== -->
+            <div id="counter" class="tab-content bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-xl border border-slate-100 dark:border-slate-800">
+                <div class="mb-5 text-center">
+                    <span class="px-3 py-1 text-xs font-extrabold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-full tracking-wide">UTILITY TOOL</span>
+                    <h2 class="text-2xl font-black mt-2 text-slate-900 dark:text-white">読みやすさ・文字数カウント</h2>
+                    <p class="text-xs text-slate-500 mt-1">リアルタイムで文字状況を可視化。ワンクリックのテキストクレンジング機能搭載。</p>
+                </div>
+                <div class="space-y-4">
+                    <textarea id="toolText" rows="6" oninput="updateCounter()" class="w-full p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-slate-400 outline-none text-sm transition-all" placeholder="ここに文章を入力するかペーストしてください..."></textarea>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div class="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-3 rounded-2xl text-center">
+                            <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">総文字数</span>
+                            <span id="cntAll" class="text-xl font-black text-brand-purple">0</span>
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-3 rounded-2xl text-center">
+                            <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">スペース除外</span>
+                            <span id="cntNoSpace" class="text-xl font-black text-brand-pink">0</span>
+                        </div>
+                        <div class="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 p-3 rounded-2xl text-center">
+                            <span class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">総行数</span>
+                            <span id="cntLines" class="text-xl font-black text-brand-cyan">0</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 pt-2">
+                        <button onclick="cleanText('space')" class="py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-eraser"></i> 空白をすべて削除
+                        </button>
+                        <button onclick="cleanText('line')" class="py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-arrows-to-dot"></i> 改行をすべて削除
+                        </button>
+                    </div>
+                    <div class="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-100 dark:border-slate-800 mt-4">
+                        <h4 class="text-xs font-black text-slate-400 mb-2 flex items-center gap-1"><i class="fa-solid fa-comment-medical"></i> 読みやすさアドバイス</h4>
+                        <p id="readabilityFeedback" class="text-xs text-slate-500 leading-relaxed">文章を入力すると、可読性の判定とアドバイスがここに表示されます。</p>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /tab-wrapper -->
+
+        <div class="mt-8 mx-auto w-full max-w-lg bg-slate-200/50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-4 text-center transition-colors">
+            <span class="text-[9px] font-extrabold text-slate-400 dark:text-slate-500 tracking-widest block mb-2 uppercase">Sponsored Link</span>
+            <div class="w-full h-16 bg-slate-200 dark:bg-slate-800/60 rounded-xl flex items-center justify-center border border-dashed border-slate-300 dark:border-slate-700">
+                <p class="text-xs text-slate-400 dark:text-slate-500"><i class="fa-solid fa-rectangle-ad mr-1"></i> 広告配信スペース (320 × 50 / レスポンシブ)</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="mt-auto py-6 border-t border-slate-200 dark:border-slate-900 bg-white dark:bg-slate-950 text-center transition-colors">
+        <p class="text-xs font-bold text-slate-400">© 2026 BUZZ PORTAL. All Rights Reserved.</p>
+    </footer>
+
+<script>
+/* ============================================================
+   FIX 1: タブ切り替え (visibility/opacity ベース)
+   FIX 4: スワイプ対応
+============================================================ */
+let currentTab = 'niwase';
+const tabOrder = ['niwase','kurorekishi','sns-shindan','otaku','story','reply','impressions','counter'];
+
+function switchTab(tabId, btnEl) {
+    if (tabId === currentTab) return;
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    (btnEl || document.querySelector(`[data-tab="${tabId}"]`)).classList.add('active');
+    currentTab = tabId;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // アクティブタブをナビに表示
+    const btn = btnEl || document.querySelector(`[data-tab="${tabId}"]`);
+    btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+}
+
+// スワイプ対応
+let swipeStartX = 0;
+document.querySelector('.tab-wrapper').addEventListener('touchstart', e => {
+    swipeStartX = e.changedTouches[0].clientX;
+}, { passive: true });
+document.querySelector('.tab-wrapper').addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - swipeStartX;
+    if (Math.abs(dx) < 60) return;
+    const idx = tabOrder.indexOf(currentTab);
+    if (dx < 0 && idx < tabOrder.length - 1) switchTab(tabOrder[idx + 1]);
+    if (dx > 0 && idx > 0) switchTab(tabOrder[idx - 1]);
+}, { passive: true });
+
+/* テーマ切り替え */
+document.getElementById('themeToggle').addEventListener('click', () => {
+    const isDark = document.documentElement.classList.toggle('dark');
+    localStorage.setItem('theme', isDark ? 'dark' : 'light');
+});
+if (localStorage.getItem('theme') === 'light') document.documentElement.classList.remove('dark');
+
+/* ============================================================
+   FIX 2: Claude API 呼び出し共通関数
+============================================================ */
+async function callClaudeAPI(systemPrompt, userMessage) {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            model: "claude-sonnet-4-6",
+            max_tokens: 1000,
+            system: systemPrompt,
+            messages: [{ role: "user", content: userMessage }]
+        })
+    });
+    if (!response.ok) throw new Error('API Error');
+    const data = await response.json();
+    return data.content[0].text;
+}
+
+function showLoading(id) {
+    const el = document.getElementById(id + 'Loading');
+    if (el) el.classList.add('visible');
+}
+function hideLoading(id) {
+    const el = document.getElementById(id + 'Loading');
+    if (el) el.classList.remove('visible');
+}
+
+/* ============================================================
+   FIX 3: リッチ結果カード生成
+   スコアゲージアニメーション + アイコン + グラデーション
+============================================================ */
+function generateResultCard(opts) {
+    const { title, score, scoreLabel, desc, aiComment, gradient, emoji, shareText } = opts;
+    const pct = Math.min(Math.max(parseInt(score) || 0, 0), 100);
+    const circumference = 314;
+    const offset = circumference - (circumference * pct / 100);
+    const id = 'gauge_' + Date.now();
+
+    return `
+    <div class="result-card">
+        <div class="p-5 rounded-2xl bg-gradient-to-br ${gradient} text-white text-center mb-4 relative overflow-hidden">
+            <div class="absolute inset-0 opacity-10" style="background:radial-gradient(circle at 80% 20%,#fff 0%,transparent 60%)"></div>
+            <div class="text-4xl mb-2">${emoji}</div>
+            <span class="text-xs font-extrabold tracking-widest opacity-80 block mb-1">— 診断結果 —</span>
+            <h3 class="text-xl font-black">${title}</h3>
+        </div>
+
+        <div class="score-gauge-wrap" id="${id}_wrap">
+            <svg width="120" height="120" viewBox="0 0 120 120">
+                <circle class="score-gauge-track" cx="60" cy="60" r="50"/>
+                <circle class="score-gauge-fill" id="${id}" cx="60" cy="60" r="50"
+                    style="stroke:url(#g_${id}); stroke-dashoffset:${circumference}"/>
+                <defs>
+                    <linearGradient id="g_${id}" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:#8B5CF6"/>
+                        <stop offset="100%" style="stop-color:#EC4899"/>
+                    </linearGradient>
+                </defs>
+            </svg>
+            <div class="score-center">
+                <span class="text-2xl font-black text-slate-900 dark:text-white">${scoreLabel}</span>
+            </div>
+        </div>
+
+        <div class="mt-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800">
+            <p class="text-xs font-black text-slate-400 mb-2 flex items-center gap-1">
+                <i class="fa-solid fa-robot text-brand-purple"></i> AI分析コメント
+            </p>
+            <p class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">${aiComment || desc}</p>
+        </div>
+
+        <button onclick="shareToX('${(shareText||'').replace(/'/g,"\\'")}\")" class="mt-4 w-full px-6 py-3 bg-sky-500 hover:bg-sky-600 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition-colors shadow-md shadow-sky-500/10">
+            <i class="fa-brands fa-x-twitter text-sm"></i> 結果をXでシェアする
+        </button>
+    </div>`;
+}
+
+function animateGauge(id, targetOffset) {
+    requestAnimationFrame(() => {
+        const el = document.getElementById(id);
+        if (el) el.style.strokeDashoffset = targetOffset;
+    });
+}
+
+function injectResult(containerId, html, gaugeId, targetOffset) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = html;
+    container.classList.remove('hidden');
+    if (gaugeId) {
+        setTimeout(() => animateGauge(gaugeId, targetOffset), 100);
+    }
+}
+
+/* ============================================================
+   X シェア
+============================================================ */
+function shareToX(text) {
+    const url = 'https://buzzportal-demo.example.com';
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'width=550,height=420');
+}
+
+/* ============================================================
+   1. 恋愛匂わせ度 — AI分析
+============================================================ */
+async function analyzeNiwase() {
+    const text = document.getElementById('niwaseText').value.trim();
+    if (!text) return alert('文章を入力してください！');
+    showLoading('niwase');
+    try {
+        const system = `あなたはSNSの「恋愛匂わせ度」を分析するAIです。
+入力された文章を分析し、必ずJSON形式のみで返答してください（Markdownやコードブロック不要）。
+形式: {"score": 0-100の整数, "title": "タイトル（10字以内）", "emoji": "絵文字1文字", "comment": "ユーモアと鋭さを混ぜた分析コメント（60〜100字）"}
+scoreは匂わせの強度（100が最大の確信犯）、titleは診断タイトル、commentは面白くリアルなAI分析。`;
+        const raw = await callClaudeAPI(system, text);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const pct = Math.min(Math.max(json.score || 0, 0), 100);
+        const offset = 314 - (314 * pct / 100);
+        const gaugeId = 'gauge_niwase_' + Date.now();
+        const shareText = `【恋愛匂わせ度診断】匂わせ度《${pct}%》[${json.title}]\n${json.comment}\n#BUZZPORTAL #匂わせ度診断`;
+        const html = generateResultCard({
+            title: json.title, score: pct, scoreLabel: pct + '%',
+            emoji: json.emoji || '💕', gradient: 'from-brand-purple to-brand-pink',
+            aiComment: json.comment, shareText,
+        }).replace('id="gauge_', `id="${gaugeId}_gauge_`).replace(`id="g_gauge_`, `id="g_${gaugeId}_gauge_`);
+        // gaugeId動的対応のため簡易で最初のゲージをアニメ
+        document.getElementById('niwaseResult').innerHTML = generateResultCard({
+            title: json.title, score: pct, scoreLabel: pct + '%',
+            emoji: json.emoji || '💕', gradient: 'from-brand-purple to-brand-pink',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('niwaseResult').classList.remove('hidden');
+        const gEl = document.querySelector('#niwaseResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = offset; }, 100);
+    } catch(e) {
+        document.getElementById('niwaseResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('niwaseResult').classList.remove('hidden');
+    } finally { hideLoading('niwase'); }
+}
+
+/* ============================================================
+   2. 黒歴史チェッカー
+============================================================ */
+const kuroData = [
+    "SNSのプロフィール欄に英語のポエムや名言を書いたことがある",
+    "自分の部屋の鏡に向かって、アニメの必殺技やポーズの練習をした",
+    "「あー、マジ病むわ…」的な投稿をして数分後にすぐ消したことがある",
+    "自分のことを独自の2つ名や、ちょっと違う一人称（ボク、俺様等）で呼んでいた",
+    "ヘッドホンをして音楽を聴きながら、自分がMVの主人公になった妄想で街を歩いた",
+    "過去のハンドルネームに「†」や「堕天使」「零」などの漢字が使われていた"
+];
+const kuroList = document.getElementById('kurorekishiList');
+kuroData.forEach(item => {
+    kuroList.innerHTML += `
+    <label class="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900/60 transition-colors">
+        <input type="checkbox" name="kuroCheck" class="w-4 h-4 rounded text-brand-purple border-slate-300 dark:border-slate-700 mt-0.5 focus:ring-brand-purple">
+        <span class="text-xs font-medium text-slate-700 dark:text-slate-300 leading-tight">${item}</span>
+    </label>`;
+});
+
+async function analyzeKurorekishi() {
+    const checked = [...document.querySelectorAll('input[name="kuroCheck"]:checked')].map(el => el.closest('label').querySelector('span').textContent);
+    const score = Math.round((checked.length / kuroData.length) * 100);
+    showLoading('kurorekishi');
+    try {
+        const system = `あなたは「黒歴史チェッカー」AIです。選択された黒歴史項目を見て必ずJSON形式のみで返答してください。
+形式: {"title": "タイトル（10字以内）", "emoji": "絵文字1文字", "comment": "愛情と毒を混ぜたユニークなAI診断コメント（60〜100字）"}`;
+        const userMsg = checked.length > 0 ? `チェックされた項目: ${checked.join('、')}。スコア: ${score}%` : 'チェックなし。スコア0%。';
+        const raw = await callClaudeAPI(system, userMsg);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const offset = 314 - (314 * score / 100);
+        const shareText = `【黒歴史チェッカー】イタタタ度《${score}%》[${json.title}]\n${json.comment}\n#BUZZPORTAL #黒歴史チェッカー`;
+        document.getElementById('kurorekishiResult').innerHTML = generateResultCard({
+            title: json.title, score, scoreLabel: `イタ度 ${score}%`,
+            emoji: json.emoji || '💀', gradient: 'from-amber-500 to-orange-600',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('kurorekishiResult').classList.remove('hidden');
+        const gEl = document.querySelector('#kurorekishiResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = offset; }, 100);
+    } catch(e) {
+        document.getElementById('kurorekishiResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('kurorekishiResult').classList.remove('hidden');
+    } finally { hideLoading('kurorekishi'); }
+}
+
+/* ============================================================
+   3. SNS性格分析
+============================================================ */
+const snsQData = [
+    { q: "1. タイムラインを見る頻度は？", o: ["常に張り付いている","1時間に数回チェック","1日に数回見る程度","通知が来たら開く"] },
+    { q: "2. 自分の投稿に対する「いいね」の数は？", o: ["めちゃくちゃ気になる","ちょっと気になる","全く気にしない","数を確認したことがない"] },
+    { q: "3. ネット有名人が炎上している時どうする？", o: ["詳細な背景まで徹底的に追う","タイムラインの反応を眺める","「またやってるな」とスルー","炎上自体に気づかない"] }
+];
+const snsContainer = document.getElementById('snsQuestions');
+snsQData.forEach(qObj => {
+    let opts = qObj.o.map((opt, i) => `<option value="${4 - i}">${opt}</option>`).join('');
+    snsContainer.innerHTML += `
+    <div>
+        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">${qObj.q}</label>
+        <select name="snsAns" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:ring-2 focus:ring-brand-cyan outline-none">${opts}</select>
+    </div>`;
+});
+
+async function analyzeSNS() {
+    const answers = [...document.querySelectorAll('select[name="snsAns"]')].map((s, i) => `Q${i+1}: ${snsQData[i].o[4 - parseInt(s.value)]}`).join('、');
+    showLoading('sns');
+    try {
+        const system = `あなたは「SNS性格分析」AIです。回答を見てJSON形式のみで返答してください。
+形式: {"title": "ネット人格タイプ名（12字以内）", "emoji": "絵文字1文字", "comment": "鋭くユーモアのあるAI分析コメント（60〜100字）"}`;
+        const raw = await callClaudeAPI(system, `SNS使用傾向の回答: ${answers}`);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const shareText = `【SNS性格分析】ネット人格タイプ:【${json.title}】\n${json.comment}\n#BUZZPORTAL #SNS性格分析`;
+        document.getElementById('snsResult').innerHTML = generateResultCard({
+            title: json.title, score: 75, scoreLabel: '分析完了',
+            emoji: json.emoji || '🌐', gradient: 'from-brand-cyan to-brand-purple',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('snsResult').classList.remove('hidden');
+        const gEl = document.querySelector('#snsResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = 314 - (314 * 0.75); }, 100);
+    } catch(e) {
+        document.getElementById('snsResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('snsResult').classList.remove('hidden');
+    } finally { hideLoading('sns'); }
+}
+
+/* ============================================================
+   4. オタ活分析
+============================================================ */
+const otakuQData = [
+    { q: "1. 推しに使う「金額」の割合（収入・お小遣い内）は？", o: ["半分以上を捧げている","3割くらいはグッズや遠征に","1割以下、たまに買う","基本は無課金・精神的応援"] },
+    { q: "2. 推しの最新情報はどこまで追う？", o: ["秒単位で全SNSと公式を巡回","その日のうちには一通り把握","週末にまとめてチェックする","流れてきたら見る程度"] },
+    { q: "3. 遠征（ライブ・イベント等）の行動範囲は？", o: ["国内どこでも、海外でも行く","主要都市（東京・大阪等）なら行く","近場（自分の都道府県内）だけ","自宅からオンライン参戦"] }
+];
+const otakuContainer = document.getElementById('otakuQuestions');
+otakuQData.forEach(qObj => {
+    let opts = qObj.o.map((opt, i) => `<option value="${4 - i}">${opt}</option>`).join('');
+    otakuContainer.innerHTML += `
+    <div>
+        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">${qObj.q}</label>
+        <select name="otakuAns" class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-semibold focus:ring-2 focus:ring-indigo-500 outline-none">${opts}</select>
+    </div>`;
+});
+
+async function analyzeOtaku() {
+    const answers = [...document.querySelectorAll('select[name="otakuAns"]')].map((s, i) => `Q${i+1}: ${otakuQData[i].o[4 - parseInt(s.value)]}`).join('、');
+    showLoading('otaku');
+    try {
+        const system = `あなたは「オタ活分析」AIです。回答を見てJSON形式のみで返答してください。
+形式: {"title": "オタクタイプ名（12字以内）", "emoji": "絵文字1文字", "comment": "愛情深く毒ある分析コメント（60〜100字）"}`;
+        const raw = await callClaudeAPI(system, `オタク活動の回答: ${answers}`);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const shareText = `【オタ活分析】オタクタイプ:【${json.title}】\n${json.comment}\n#BUZZPORTAL #オタ活分析`;
+        document.getElementById('otakuResult').innerHTML = generateResultCard({
+            title: json.title, score: 90, scoreLabel: '愛の熱量MAX',
+            emoji: json.emoji || '🔥', gradient: 'from-indigo-600 to-violet-600',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('otakuResult').classList.remove('hidden');
+        const gEl = document.querySelector('#otakuResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = 314 - (314 * 0.9); }, 100);
+    } catch(e) {
+        document.getElementById('otakuResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('otakuResult').classList.remove('hidden');
+    } finally { hideLoading('otaku'); }
+}
+
+/* ============================================================
+   5. ストーリー性診断
+============================================================ */
+async function analyzeStory() {
+    const text = document.getElementById('storyText').value.trim();
+    if (!text) return alert('エピソードを入力してください！');
+    showLoading('story');
+    try {
+        const system = `あなたは文章の「ストーリー性・エモさ」を採点するAIです。入力テキストを分析してJSON形式のみで返答してください。
+形式: {"score": 0-100の整数, "title": "採点タイトル（12字以内）", "emoji": "絵文字1文字", "comment": "物語の強み・改善点を含む批評コメント（60〜100字）"}`;
+        const raw = await callClaudeAPI(system, `採点するエピソード: ${text}`);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const pct = Math.min(Math.max(json.score || 0, 0), 100);
+        const offset = 314 - (314 * pct / 100);
+        const shareText = `【ストーリー性診断】物語性スコア《${pct}点》[${json.title}]\n${json.comment}\n#BUZZPORTAL #ストーリー性診断`;
+        document.getElementById('storyResult').innerHTML = generateResultCard({
+            title: json.title, score: pct, scoreLabel: `${pct}点 / 100`,
+            emoji: json.emoji || '📖', gradient: 'from-emerald-500 to-teal-600',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('storyResult').classList.remove('hidden');
+        const gEl = document.querySelector('#storyResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = offset; }, 100);
+    } catch(e) {
+        document.getElementById('storyResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('storyResult').classList.remove('hidden');
+    } finally { hideLoading('story'); }
+}
+
+/* ============================================================
+   6. リプライ温度計
+============================================================ */
+async function analyzeReply() {
+    const text = document.getElementById('replyText').value.trim();
+    if (!text) return alert('リプライ文章を入力してください！');
+    showLoading('reply');
+    try {
+        const system = `あなたはSNSリプライの「温度・攻撃性・優しさ」を分析するAIです。JSON形式のみで返答してください。
+形式: {"temp": -30〜100の整数（攻撃的=-30〜0、冷静=0〜30、温かい=30〜70、情熱的=70〜100）, "title": "温度タイプ名（12字以内）", "emoji": "絵文字1文字", "comment": "送信前の気づきを与えるコメント（60〜100字）"}`;
+        const raw = await callClaudeAPI(system, `分析するリプライ: ${text}`);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const temp = Math.min(Math.max(json.temp || 0, -30), 100);
+        const pct = Math.round((temp + 30) / 130 * 100);
+        const offset = 314 - (314 * pct / 100);
+        const shareText = `【リプライ温度計】文章温度《${temp}℃》[${json.title}]\n${json.comment}\n#BUZZPORTAL #リプライ温度計`;
+        document.getElementById('replyResult').innerHTML = generateResultCard({
+            title: json.title, score: pct, scoreLabel: `${temp} ℃`,
+            emoji: json.emoji || '🌡️', gradient: temp < 10 ? 'from-blue-500 to-cyan-500' : temp > 50 ? 'from-rose-500 to-orange-500' : 'from-emerald-500 to-teal-500',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('replyResult').classList.remove('hidden');
+        const gEl = document.querySelector('#replyResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = offset; }, 100);
+    } catch(e) {
+        document.getElementById('replyResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('replyResult').classList.remove('hidden');
+    } finally { hideLoading('reply'); }
+}
+
+/* ============================================================
+   7. インプレッション予測
+============================================================ */
+async function analyzeImp() {
+    const text = document.getElementById('impText').value.trim();
+    if (!text) return alert('ポストする文章を入力してください！');
+    showLoading('impressions');
+    try {
+        const system = `あなたはSNS投稿の「インプレッション・バズ力」を予測するAIです。JSON形式のみで返答してください。
+形式: {"imp": 50〜50000の整数, "title": "バズ予測タイトル（12字以内）", "emoji": "絵文字1文字", "comment": "なぜバズるか/バズらないかのリアル分析コメント（60〜100字）"}`;
+        const raw = await callClaudeAPI(system, `投稿文: ${text}`);
+        const json = JSON.parse(raw.replace(/```json|```/g, '').trim());
+        const imp = Math.max(json.imp || 100, 50);
+        const pct = Math.min(Math.round(Math.log10(imp) / Math.log10(50000) * 100), 100);
+        const offset = 314 - (314 * pct / 100);
+        const shareText = `【インプレッション予測】想定拡散力《${imp.toLocaleString()} IMP》[${json.title}]\n${json.comment}\n#BUZZPORTAL #インプレッション予測`;
+        document.getElementById('impResult').innerHTML = generateResultCard({
+            title: json.title, score: pct, scoreLabel: `${imp.toLocaleString()} IMP`,
+            emoji: json.emoji || '📊', gradient: 'from-violet-600 to-fuchsia-600',
+            aiComment: json.comment, shareText,
+        });
+        document.getElementById('impResult').classList.remove('hidden');
+        const gEl = document.querySelector('#impResult .score-gauge-fill');
+        if (gEl) setTimeout(() => { gEl.style.strokeDashoffset = offset; }, 100);
+    } catch(e) {
+        document.getElementById('impResult').innerHTML = '<p class="text-xs text-red-400 text-center py-4">AI分析に失敗しました。少し待ってから再試行してください。</p>';
+        document.getElementById('impResult').classList.remove('hidden');
+    } finally { hideLoading('impressions'); }
+}
+
+/* ============================================================
+   8. 文字数カウント
+============================================================ */
+function updateCounter() {
+    const text = document.getElementById('toolText').value;
+    document.getElementById('cntAll').innerText = text.length;
+    document.getElementById('cntNoSpace').innerText = text.replace(/\s+/g, '').length;
+    document.getElementById('cntLines').innerText = text ? text.split('\n').length : 0;
+    const feedback = document.getElementById('readabilityFeedback');
+    if (!text) {
+        feedback.innerText = '文章を入力すると、可読性の判定とアドバイスがここに表示されます。';
+        feedback.className = 'text-xs text-slate-500 leading-relaxed';
+        return;
+    }
+    const hasLongLine = text.split('\n').some(l => l.length > 40);
+    if (text.length > 300) {
+        feedback.innerText = '⚠️ 全体文字数が少し長めです。SNS等のスマホ画面でスクロールせずに読ませるには、200文字以内に要約するかスレッドに分けるのが効果的です。';
+        feedback.className = 'text-xs text-amber-500 font-bold leading-relaxed';
+    } else if (hasLongLine) {
+        feedback.innerText = '💡 1行が40文字を超えている部分があります。スマホ閲覧を考慮し、20〜30文字程度で適度に改行を入れると抜群に読みやすくなります。';
+        feedback.className = 'text-xs text-cyan-500 font-bold leading-relaxed';
+    } else {
+        feedback.innerText = '✨ 素晴らしいリズムです！各行の長さがスマートに収まっており、視線の移動がスムーズなため非常に読みやすいレイアウトになっています。';
+        feedback.className = 'text-xs text-emerald-500 font-bold leading-relaxed';
+    }
+}
+
+function cleanText(type) {
+    const ta = document.getElementById('toolText');
+    if (!ta.value) return;
+    ta.value = type === 'space' ? ta.value.replace(/[ 　]/g, '') : ta.value.replace(/\n/g, '');
+    updateCounter();
+}
+</script>
+</body>
+</html>
